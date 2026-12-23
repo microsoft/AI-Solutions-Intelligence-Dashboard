@@ -121,6 +121,19 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+function ConvertTo-UtcIsoString {
+    param([Parameter(Mandatory = $true)][datetime]$Value)
+
+    $utcValue = if ($Value.Kind -eq [DateTimeKind]::Unspecified) {
+        [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc)
+    }
+    else {
+        $Value.ToUniversalTime()
+    }
+
+    return $utcValue.ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", [Globalization.CultureInfo]::InvariantCulture)
+}
+
 # ----------------------------------------------------------------------------
 # Constants: byte-exact headers (do not rename / reorder).
 # ----------------------------------------------------------------------------
@@ -207,6 +220,11 @@ if (-not (Test-Path $OutputDirectory)) {
 }
 $usagePath = Join-Path $OutputDirectory 'ai_copilot_usage_graph.csv'
 $surfacePath = Join-Path $OutputDirectory 'ai_copilot_surface_usage.csv'
+$evidencePath = Join-Path $OutputDirectory '.aisid-purview-collection.json'
+
+if (Test-Path -LiteralPath $evidencePath) {
+    Remove-Item -LiteralPath $evidencePath -Force
+}
 
 # ----------------------------------------------------------------------------
 # Auth / seam resolution. The mock seam bypasses Exchange Online entirely; the
@@ -229,6 +247,7 @@ if (-not $useMock) {
 $windowQueue = [System.Collections.Generic.Queue[object]]::new()
 $windowQueue.Enqueue([pscustomobject]@{ Start = $StartDate; End = $EndDate })
 $all  = [System.Collections.Generic.List[object]]::new()
+$acceptedWindowCount = 0
 while ($windowQueue.Count -gt 0) {
     $window = $windowQueue.Dequeue()
     $sessionId = [guid]::NewGuid().ToString()
@@ -270,6 +289,7 @@ while ($windowQueue.Count -gt 0) {
         continue
     }
 
+    $acceptedWindowCount++
     foreach ($r in $windowRecords) {
         [void]$all.Add([pscustomobject]@{
             Record      = $r
@@ -432,8 +452,38 @@ else {
 
 $usageRowCount = $usageRows.Count
 $surfaceRowCount = $surfaceRows.Count
+
+$collectionEvidence = [ordered]@{
+    schemaVersion              = 1
+    status                     = 'PASS'
+    generatedAtUtc             = ConvertTo-UtcIsoString -Value ([datetime]::UtcNow)
+    sourceWindow               = [ordered]@{
+        startInclusiveUtc = ConvertTo-UtcIsoString -Value $StartDate
+        endExclusiveUtc   = ConvertTo-UtcIsoString -Value $EndDate
+    }
+    recordsReturned            = $all.Count
+    recordsParsed              = $parsed.Count
+    recordCountLimit           = $MaxRecordsPerWindow
+    partitionCount             = $acceptedWindowCount
+    isRecordCountLimitExceeded = $false
+    isPartialExtraction        = $false
+}
+
+$temporaryEvidencePath = Join-Path $OutputDirectory ('.aisid-purview-collection.{0}.tmp' -f ([guid]::NewGuid().ToString('N')))
+try {
+    $evidenceJson = $collectionEvidence | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText($temporaryEvidencePath, $evidenceJson, [Text.UTF8Encoding]::new($false))
+    Move-Item -LiteralPath $temporaryEvidencePath -Destination $evidencePath -Force
+}
+finally {
+    if (Test-Path -LiteralPath $temporaryEvidencePath) {
+        Remove-Item -LiteralPath $temporaryEvidencePath -Force
+    }
+}
+
 Write-Progress-Log ("  A2 ai_copilot_usage_graph.csv: {0} user-month row(s)" -f $usageRowCount) ([ConsoleColor]::Green)
 Write-Progress-Log ("  A2 ai_copilot_surface_usage.csv: {0} surface row(s)" -f $surfaceRowCount) ([ConsoleColor]::Green)
+Write-Progress-Log ("  A2 collection evidence: {0} accepted partition(s)" -f $acceptedWindowCount) ([ConsoleColor]::Green)
 
 # ----------------------------------------------------------------------------
 # Summary (Write-Host does not pollute the pipeline) + return object.
@@ -444,10 +494,13 @@ Write-Host ("OutputDirectory : {0}" -f $OutputDirectory)
 Write-Host ("CopilotUsage    : {0} row(s)" -f $usageRowCount)
 Write-Host ("SurfaceUsage    : {0} row(s)" -f $surfaceRowCount)
 Write-Host ("EventsParsed    : {0}" -f $parsed.Count)
+Write-Host ("PurviewEvidence : {0}" -f $evidencePath)
 Write-Host ""
 
 return [PSCustomObject]@{
     OutputDirectory = $OutputDirectory
     CopilotUsage    = [pscustomobject]@{ Path = $usagePath; RowCount = $usageRowCount; EventsParsed = $parsed.Count }
     SurfaceUsage    = [pscustomobject]@{ Path = $surfacePath; RowCount = $surfaceRowCount; EventsParsed = $parsed.Count }
+    EvidencePath    = $evidencePath
+    CollectionEvidence = [PSCustomObject]$collectionEvidence
 }

@@ -2,7 +2,7 @@
 .SYNOPSIS
     LIVE full-export smoke test for Invoke-AISolutionsExport.ps1: runs the REAL
     orchestrator with -IncludeSectionA over a small recent window and validates
-    that ALL THIRTEEN dashboard CSVs are produced with byte-exact header lines.
+    that all thirteen dashboard CSVs and their validation manifest are current.
 
 .DESCRIPTION
     Where Invoke-SmokeTest.ps1 exercises a SINGLE Defender Advanced Hunting
@@ -23,19 +23,16 @@
     A PASS means the orchestrator:
         * completed without throwing, AND
         * produced every one of the thirteen CSVs at -OutputDirectory, AND
-        * each CSV's first line equals its expected header BYTE-EXACT
-          (ordinal, case-sensitive comparison).
+        * each CSV's first line equals an approved exact header encoding, AND
+        * validation-manifest.json contains the requested source window and
+          current byte lengths, row counts, and SHA-256 hashes.
 
     A FAIL prints a per-file PASS/FAIL table naming every missing file and every
     header mismatch, plus HTTP-status guidance for the common 401 (bad/expired
     token) and 403 (missing consent) cases when the orchestrator throws.
 
-    HEADER QUOTING NOTE. The nine Section-A + MDA-stub CSVs are written with
-    unquoted headers (Export-Csv -UseQuotes AsNeeded / Set-Content literal). The
-    four Defender CSVs are written by Export-DefenderAdvancedHunting.ps1 via the
-    default Export-Csv (RFC-4180 quote-all), so their header fields are wrapped
-    in double quotes. The embedded manifest reflects exactly what the producers
-    emit; the underlying column names and order are identical for every artifact.
+    HEADER QUOTING NOTE. Both unquoted and RFC-4180 quote-all forms are approved
+    exact encodings. The underlying column names and order must be identical.
 
     NO secret, token, tenant id, client id, or client secret value is ever
     hardcoded or written to output. Secrets are accepted only as parameters
@@ -91,6 +88,10 @@
     produced by a prior run) without re-exporting, and requires NO credentials
     or test seams. Default off preserves the full live run-then-validate flow.
 
+.PARAMETER MaximumManifestAgeHours
+    Maximum age accepted for validation-manifest.json. Defaults to the
+    controlled-pilot value of 36 hours.
+
 .EXAMPLE
     # (1) Interactive token: acquire a Graph token, then run the full export.
     Connect-MgGraph -Scopes 'ThreatHunting.Read.All','User.Read.All',`
@@ -140,7 +141,7 @@
     the exporter, so a genuinely empty tenant window remains refresh-safe and
     can still pass this harness's byte-exact header check.
 
-    Exit code: 0 on PASS (all thirteen byte-exact), 1 on any FAIL.
+    Exit code: 0 on PASS (all thirteen CSVs and manifest valid), 1 on any FAIL.
 #>
 [CmdletBinding()]
 param(
@@ -164,6 +165,9 @@ param(
 
     [scriptblock]$PurviewSearchExecutor,
 
+    [ValidateRange(1, 720)]
+    [int]$MaximumManifestAgeHours = 36,
+
     [switch]$SkipOrchestration
 )
 
@@ -176,11 +180,21 @@ function Write-Fail {
     exit 1
 }
 
+function ConvertTo-UtcIsoString {
+    param([Parameter(Mandatory = $true)][datetime]$Value)
+
+    $utcValue = if ($Value.Kind -eq [DateTimeKind]::Unspecified) {
+        [DateTime]::SpecifyKind($Value, [DateTimeKind]::Utc)
+    }
+    else {
+        $Value.ToUniversalTime()
+    }
+    return $utcValue.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
+}
+
 # ---------------------------------------------------------------------------
-# Expected byte-exact header manifest (filename -> first line as ACTUALLY
-# emitted by each producer). Section-A + MDA stubs are unquoted; the four
-# Defender CSVs are RFC-4180 quote-all (Export-Csv default). Column names and
-# order match every producing script / preset terminal projection.
+# Expected header contract. Each value is the unquoted canonical form; the
+# validation also permits its RFC-4180 quote-all equivalent.
 # ---------------------------------------------------------------------------
 $expectedHeaders = [ordered]@{
     'EntraUsers.csv'             = 'userPrincipalName,displayName,department,jobTitle,city,country,companyName,accountEnabled,userType,createdDateTime,hasLicense,assignedLicenses,manager_displayName,manager_userPrincipalName'
@@ -192,14 +206,14 @@ $expectedHeaders = [ordered]@{
     'ai_appgov_alerts.csv'       = 'Timestamp,YearMonth,UPN,AppName,AlertType,Severity,Description'
     'ai_cloud_discovery.csv'     = 'AIDomain,AppCategory,YearMonth,RiskScore,UploadVolumeMB,DownloadVolumeMB,TransactionCount,DistinctUsers,SanctionStatus'
     'ai_mda_sessions.csv'        = 'Timestamp,YearMonth,UPN,AppName,ActionType,PolicyHit,PolicyAction,IPAddress,CountryCode,EventCount'
-    'ai_activity_sessions.csv'   = '"UPN","AISolution","YearMonth","Sessions","ActiveDays","EstimatedPrompts","DistinctDevices","Category","RiskTier"'
-    'ai_offhours_geo.csv'        = '"UPN","YearMonth","TotalSessions","OffHoursSessions","OffHoursPct","DistinctCountries","AnomalousCountryCount","AnomalousCountries"'
-    'ai_client_channel.csv'      = '"AISite","Channel","YearMonth","EventCount"'
-    'ai_file_proximity.csv'      = '"Timestamp","UPN","AISolution","YearMonth","FileName","FolderCategory","FolderPath","SecondsToAI","NameMatchesSensitivePattern","FolderMatchesSensitive"'
+    'ai_activity_sessions.csv'   = 'UPN,AISolution,YearMonth,Sessions,ActiveDays,EstimatedPrompts,DistinctDevices,Category,RiskTier'
+    'ai_offhours_geo.csv'        = 'UPN,YearMonth,TotalSessions,OffHoursSessions,OffHoursPct,DistinctCountries,AnomalousCountryCount,AnomalousCountries'
+    'ai_client_channel.csv'      = 'AISite,Channel,YearMonth,EventCount'
+    'ai_file_proximity.csv'      = 'Timestamp,UPN,AISolution,YearMonth,FileName,FolderCategory,FolderPath,SecondsToAI,NameMatchesSensitivePattern,FolderMatchesSensitive'
 }
 
 Write-Host "==== AI Solutions FULL-EXPORT LIVE smoke test ====" -ForegroundColor Cyan
-Write-Host ("Window          : {0} -> {1}" -f $StartDate.ToString('u'), $EndDate.ToString('u'))
+Write-Host ("Window          : {0} -> {1}" -f (ConvertTo-UtcIsoString $StartDate), (ConvertTo-UtcIsoString $EndDate))
 Write-Host ("OutputDirectory : {0}" -f $OutputDirectory)
 
 # ---------------------------------------------------------------------------
@@ -277,9 +291,8 @@ else {
 }
 
 # ---------------------------------------------------------------------------
-# Validation: every one of the thirteen CSVs must exist AND its first line must
-# equal the manifest header byte-exact (ordinal comparison). Collect ALL
-# failures; never stop at the first.
+# Validation: every one of the thirteen CSVs must exist and use an approved
+# exact header encoding. Collect all failures; never stop at the first.
 # ---------------------------------------------------------------------------
 $results = [System.Collections.Generic.List[object]]::new()
 foreach ($name in $expectedHeaders.Keys) {
@@ -293,8 +306,12 @@ foreach ($name in $expectedHeaders.Keys) {
 
     $firstLine = Get-Content -LiteralPath $path -TotalCount 1
     if ($null -eq $firstLine) { $firstLine = '' }
+    $quotedExpected = (($expected -split ',') | ForEach-Object { '"' + ($_ -replace '"', '""') + '"' }) -join ','
 
-    if ([string]::Equals([string]$firstLine, $expected, [System.StringComparison]::Ordinal)) {
+    if (
+        [string]::Equals([string]$firstLine, $expected, [System.StringComparison]::Ordinal) -or
+        [string]::Equals([string]$firstLine, $quotedExpected, [System.StringComparison]::Ordinal)
+    ) {
         $results.Add([PSCustomObject]@{ File = $name; Pass = $true; Detail = 'header OK' })
     }
     else {
@@ -303,10 +320,126 @@ foreach ($name in $expectedHeaders.Keys) {
 }
 
 # ---------------------------------------------------------------------------
+# Manifest validation: exact file set, current source window and age, and
+# current per-file row counts, byte lengths, and SHA-256 hashes.
+# ---------------------------------------------------------------------------
+$manifestPath = Join-Path $OutputDirectory 'validation-manifest.json'
+$manifestProblems = [System.Collections.Generic.List[string]]::new()
+try {
+    if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) {
+        throw 'MISSING FILE'
+    }
+
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+    if ([long]$manifest.schemaVersion -ne 1) {
+        $manifestProblems.Add("unsupported schemaVersion=$($manifest.schemaVersion)")
+    }
+    if ([string]$manifest.validationStatus -cne 'PASS') {
+        $manifestProblems.Add("validationStatus=$($manifest.validationStatus)")
+    }
+
+    $contract = $manifest.artifactContract
+    if ([long]$contract.expectedCsvCount -ne 13 -or [long]$contract.actualCsvCount -ne 13) {
+        $manifestProblems.Add('artifactContract CSV counts must both equal 13')
+    }
+    foreach ($flagName in @('allFilesPresent', 'byteExactHeadersPassed', 'allDeclaredFilesMatch')) {
+        $flagValue = $contract.PSObject.Properties[$flagName].Value
+        if ($flagValue -isnot [bool] -or -not $flagValue) {
+            $manifestProblems.Add("artifactContract.$flagName must be true")
+        }
+    }
+
+    $purviewContract = $manifest.collection.purviewCopilot
+    if ([string]$purviewContract.status -cne 'PASS') {
+        $manifestProblems.Add("collection.purviewCopilot.status=$($purviewContract.status)")
+    }
+    foreach ($flagName in @('isRecordCountLimitExceeded', 'isPartialExtraction')) {
+        $flagValue = $purviewContract.PSObject.Properties[$flagName].Value
+        if ($flagValue -isnot [bool] -or $flagValue) {
+            $manifestProblems.Add("collection.purviewCopilot.$flagName must be false")
+        }
+    }
+
+    $expectedStart = ConvertTo-UtcIsoString -Value $StartDate
+    $expectedEnd = ConvertTo-UtcIsoString -Value $EndDate
+    $manifestStart = ([datetime]$manifest.sourceWindow.startInclusiveUtc).ToUniversalTime().ToString('o')
+    $manifestEnd = ([datetime]$manifest.sourceWindow.endExclusiveUtc).ToUniversalTime().ToString('o')
+    if ($manifestStart -cne $expectedStart -or $manifestEnd -cne $expectedEnd) {
+        $manifestProblems.Add("source window mismatch: expected [$expectedStart, $expectedEnd); found [$manifestStart, $manifestEnd)")
+    }
+
+    $generatedAt = ([datetimeoffset]$manifest.generatedAtUtc).ToUniversalTime()
+    $manifestAgeHours = ([datetimeoffset]::UtcNow - $generatedAt).TotalHours
+    if ($manifestAgeHours -lt -0.5 -or $manifestAgeHours -gt $MaximumManifestAgeHours) {
+        $manifestProblems.Add("manifest age $([math]::Round($manifestAgeHours, 2))h is outside the accepted range")
+    }
+
+    $actualCsvNames = @(
+        Get-ChildItem -LiteralPath $OutputDirectory -File -Filter '*.csv' |
+            Sort-Object Name |
+            ForEach-Object { $_.Name }
+    )
+    $expectedCsvNames = @($expectedHeaders.Keys | Sort-Object)
+    if (($actualCsvNames -join '|') -cne ($expectedCsvNames -join '|')) {
+        $manifestProblems.Add('actual CSV filename set is not exactly the approved 13-file set')
+    }
+
+    $manifestFiles = @($manifest.files)
+    $manifestNames = @($manifestFiles | ForEach-Object { [string]$_.name } | Sort-Object)
+    if ($manifestFiles.Count -ne 13 -or ($manifestNames -join '|') -cne ($expectedCsvNames -join '|')) {
+        $manifestProblems.Add('manifest file set is not exactly the approved 13-file set')
+    }
+
+    foreach ($name in $expectedHeaders.Keys) {
+        $path = Join-Path $OutputDirectory $name
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            continue
+        }
+
+        $entries = @($manifestFiles | Where-Object { [string]$_.name -ceq $name })
+        if ($entries.Count -ne 1) {
+            $manifestProblems.Add("$name has $($entries.Count) manifest entries")
+            continue
+        }
+
+        $entry = $entries[0]
+        $actualBytes = (Get-Item -LiteralPath $path).Length
+        $actualRows = @(Import-Csv -LiteralPath $path).Count
+        $actualHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+
+        if ([long]$entry.bytes -ne $actualBytes) {
+            $manifestProblems.Add("$name byte length mismatch")
+        }
+        if ([long]$entry.rows -ne $actualRows) {
+            $manifestProblems.Add("$name row count mismatch")
+        }
+        if ([string]$entry.sha256 -cne $actualHash) {
+            $manifestProblems.Add("$name SHA-256 mismatch")
+        }
+    }
+}
+catch {
+    $manifestProblems.Add($_.Exception.Message)
+}
+
+$manifestPass = $manifestProblems.Count -eq 0
+$manifestDetail = if ($manifestPass) {
+    'window, age, rows, bytes, and SHA-256 OK'
+}
+else {
+    $manifestProblems -join '; '
+}
+$results.Add([PSCustomObject]@{
+    File = 'validation-manifest.json'
+    Pass = $manifestPass
+    Detail = $manifestDetail
+})
+
+# ---------------------------------------------------------------------------
 # Per-file PASS/FAIL table + verdict. Always print the summary before exiting.
 # ---------------------------------------------------------------------------
 Write-Host ""
-Write-Host "==== full-export validation (13 CSVs) ====" -ForegroundColor White
+Write-Host "==== full-export validation (13 CSVs + manifest) ====" -ForegroundColor White
 $failCount = 0
 foreach ($r in $results) {
     $tag = if ($r.Pass) { 'PASS' } else { 'FAIL' }
@@ -321,5 +454,5 @@ if ($failCount -gt 0) {
     exit 1
 }
 
-Write-Host ("FULL-EXPORT SMOKE TEST: PASS (all {0} dashboard CSVs present with byte-exact headers)" -f $results.Count) -ForegroundColor Green
+Write-Host "FULL-EXPORT SMOKE TEST: PASS (13 CSVs and validation manifest are current)" -ForegroundColor Green
 exit 0

@@ -53,6 +53,8 @@ $scriptPath = (Resolve-Path $scriptPath).Path
 # Exact expected byte-for-byte 11-column header.
 $expectedHeader = 'UserPrincipalName,YearMonth,TeamsPrompts,WordPrompts,ExcelPrompts,OutlookPrompts,PowerPointPrompts,ChatPrompts,TotalPrompts,ActiveDays,LastActivityDate'
 $expectedSurfaceHeader = 'UserPrincipalName,YearMonth,Surface,SourceWorkload,SourceAppHost,PromptCount,ActiveDays,LastActivityDate'
+$fixtureStart = [datetime]::SpecifyKind([datetime]'2026-05-01T00:00:00', [System.DateTimeKind]::Utc)
+$fixtureEnd = [datetime]::SpecifyKind([datetime]'2026-07-01T00:00:00', [System.DateTimeKind]::Utc)
 
 # Per-case results collected here; each entry: @{ Name; Pass; Detail }
 $caseResults = [System.Collections.Generic.List[object]]::new()
@@ -113,24 +115,41 @@ try {
     }.GetNewClosure()
 
     $outC1 = New-TempOutDir 'c1'
-    & $scriptPath -OutputDirectory $outC1 -SearchExecutor $c1Mock -WarningAction SilentlyContinue | Out-Null
+    $c1Summary = & $scriptPath -OutputDirectory $outC1 -SearchExecutor $c1Mock `
+        -StartDate $fixtureStart -EndDate $fixtureEnd -WarningAction SilentlyContinue
 
     $path = Join-Path $outC1 'ai_copilot_usage_graph.csv'
     $surfacePath = Join-Path $outC1 'ai_copilot_surface_usage.csv'
+    $evidencePath = Join-Path $outC1 '.aisid-purview-collection.json'
     $firstLine = (Get-Content -LiteralPath $path)[0]
     $surfaceFirstLine = (Get-Content -LiteralPath $surfacePath)[0]
     $rows = @(Import-Csv -LiteralPath $path)
     $surfaceRows = @(Import-Csv -LiteralPath $surfacePath)
+    $evidence = Get-Content -LiteralPath $evidencePath -Raw | ConvertFrom-Json
+    $generatedAt = ([datetimeoffset]$evidence.generatedAtUtc).ToUniversalTime()
+    $generatedAge = ([datetimeoffset]::UtcNow - $generatedAt).TotalMinutes
+    $evidencePass = ($c1Summary.EvidencePath -ceq $evidencePath) -and `
+                    ($evidence.status -ceq 'PASS') -and `
+                    (([datetime]$evidence.sourceWindow.startInclusiveUtc).ToUniversalTime() -eq $fixtureStart) -and `
+                    (([datetime]$evidence.sourceWindow.endExclusiveUtc).ToUniversalTime() -eq $fixtureEnd) -and `
+                    ([long]$evidence.recordsReturned -eq 3) -and `
+                    ([long]$evidence.recordsParsed -eq 3) -and `
+                    ([long]$evidence.recordCountLimit -eq 50000) -and `
+                    ([long]$evidence.partitionCount -eq 1) -and `
+                    (-not [bool]$evidence.isRecordCountLimitExceeded) -and `
+                    (-not [bool]$evidence.isPartialExtraction) -and `
+                    ($generatedAge -ge -1) -and ($generatedAge -lt 5)
     $passC1 = ($firstLine -ceq $expectedHeader) -and `
               ($surfaceFirstLine -ceq $expectedSurfaceHeader) -and `
-              ($rows.Count -eq 2) -and ($surfaceRows.Count -eq 2)
-    Add-CaseResult -Name 'c1. both headers byte-exact + expected row counts' -Pass $passC1 `
-        -Detail ("legacyHeader={0}; surfaceHeader={1}; legacyRows={2}; surfaceRows={3}" -f `
+              ($rows.Count -eq 2) -and ($surfaceRows.Count -eq 2) -and `
+              $evidencePass
+    Add-CaseResult -Name 'c1. headers, row counts, and completeness evidence' -Pass $passC1 `
+        -Detail ("legacyHeader={0}; surfaceHeader={1}; legacyRows={2}; surfaceRows={3}; evidence={4}" -f `
             ($firstLine -ceq $expectedHeader), ($surfaceFirstLine -ceq $expectedSurfaceHeader), `
-            $rows.Count, $surfaceRows.Count)
+            $rows.Count, $surfaceRows.Count, $evidencePass)
 }
 catch {
-    Add-CaseResult -Name 'c1. both headers byte-exact + expected row counts' -Pass $false -Detail "threw: $($_.Exception.Message)"
+    Add-CaseResult -Name 'c1. headers, row counts, and completeness evidence' -Pass $false -Detail "threw: $($_.Exception.Message)"
 }
 
 # ===========================================================================
@@ -150,7 +169,8 @@ try {
     }.GetNewClosure()
 
     $outC2 = New-TempOutDir 'c2'
-    & $scriptPath -OutputDirectory $outC2 -SearchExecutor $c2Mock -WarningAction SilentlyContinue | Out-Null
+    & $scriptPath -OutputDirectory $outC2 -SearchExecutor $c2Mock `
+        -StartDate $fixtureStart -EndDate $fixtureEnd -WarningAction SilentlyContinue | Out-Null
 
     $rows = @(Import-Csv -LiteralPath (Join-Path $outC2 'ai_copilot_usage_graph.csv'))
     $surfaceRows = @(Import-Csv -LiteralPath (Join-Path $outC2 'ai_copilot_surface_usage.csv'))
@@ -195,7 +215,8 @@ try {
     }.GetNewClosure()
 
     $outC3 = New-TempOutDir 'c3'
-    & $scriptPath -OutputDirectory $outC3 -SearchExecutor $c3Mock -WarningAction SilentlyContinue | Out-Null
+    & $scriptPath -OutputDirectory $outC3 -SearchExecutor $c3Mock `
+        -StartDate $fixtureStart -EndDate $fixtureEnd -WarningAction SilentlyContinue | Out-Null
 
     $rows = @(Import-Csv -LiteralPath (Join-Path $outC3 'ai_copilot_usage_graph.csv'))
     $row = $rows | Where-Object { $_.UserPrincipalName -eq 'c3@x' }
@@ -225,7 +246,8 @@ try {
     }.GetNewClosure()
 
     $outC4 = New-TempOutDir 'c4'
-    & $scriptPath -OutputDirectory $outC4 -SearchExecutor $c4Mock -WarningAction SilentlyContinue | Out-Null
+    & $scriptPath -OutputDirectory $outC4 -SearchExecutor $c4Mock `
+        -StartDate $fixtureStart -EndDate $fixtureEnd -WarningAction SilentlyContinue | Out-Null
 
     $rows = @(Import-Csv -LiteralPath (Join-Path $outC4 'ai_copilot_usage_graph.csv'))
     $mayRow = $rows | Where-Object { $_.YearMonth -eq '2026-05' }
@@ -261,7 +283,8 @@ try {
     }.GetNewClosure()
 
     $outC5 = New-TempOutDir 'c5'
-    $summary = & $scriptPath -OutputDirectory $outC5 -SearchExecutor $c5Mock -PageSize 2 -WarningAction SilentlyContinue
+    $summary = & $scriptPath -OutputDirectory $outC5 -SearchExecutor $c5Mock -PageSize 2 `
+        -StartDate $fixtureStart -EndDate $fixtureEnd -WarningAction SilentlyContinue
     $rows = @(Import-Csv -LiteralPath (Join-Path $outC5 'ai_copilot_usage_graph.csv'))
     $passC5 = ([int]$summary.CopilotUsage.EventsParsed -eq 3) -and ($rows.Count -eq 3)
     Add-CaseResult -Name 'c5. pagination continues after a short intermediate page' -Pass $passC5 `

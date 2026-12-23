@@ -431,13 +431,22 @@ try {
     foreach ($f in $expectedC6) {
         if (-not (Test-Path (Join-Path $outC6 $f))) { $missingC6 += $f }
     }
-    $passC6 = ($missingC6.Count -eq 0) -and ($expectedC6.Count -eq 13)
+    $manifestC6 = Join-Path $outC6 'validation-manifest.json'
+    $manifestOkC6 = Test-Path -LiteralPath $manifestC6
+    if ($manifestOkC6) {
+        $manifestObjectC6 = Get-Content -LiteralPath $manifestC6 -Raw | ConvertFrom-Json
+        $manifestOkC6 = (
+            $manifestObjectC6.validationStatus -ceq 'PASS' -and
+            @($manifestObjectC6.files).Count -eq 13
+        )
+    }
+    $passC6 = ($missingC6.Count -eq 0) -and ($expectedC6.Count -eq 13) -and $manifestOkC6
     $missingLabelC6 = if ($missingC6.Count -gt 0) { ($missingC6 -join ',') } else { 'none' }
-    Add-CaseResult -Name 'c6. -IncludeSectionA emits all 13 dashboard CSVs (4 real + 3 stub + 6 Section-A)' -Pass $passC6 `
-        -Detail ("expected={0}; missing={1}" -f $expectedC6.Count, $missingLabelC6)
+    Add-CaseResult -Name 'c6. -IncludeSectionA emits all 13 dashboard CSVs plus validation manifest' -Pass $passC6 `
+        -Detail ("expected={0}; missing={1}; manifest={2}" -f $expectedC6.Count, $missingLabelC6, $manifestOkC6)
 }
 catch {
-    Add-CaseResult -Name 'c6. -IncludeSectionA emits all 13 dashboard CSVs (4 real + 3 stub + 6 Section-A)' -Pass $false -Detail "threw: $($_.Exception.Message)"
+    Add-CaseResult -Name 'c6. -IncludeSectionA emits all 13 dashboard CSVs plus validation manifest' -Pass $false -Detail "threw: $($_.Exception.Message)"
 }
 
 # ===========================================================================
@@ -489,6 +498,7 @@ try {
     $incOk    = ($summaryC8a.SectionAIncluded -eq $true)
     $graphOk  = ($null -ne $summaryC8a.SectionA) -and ($null -ne $summaryC8a.SectionA.GraphResult)
     $copiOk   = ($null -ne $summaryC8a.SectionA) -and ($null -ne $summaryC8a.SectionA.CopilotResult)
+    $manifestOk = ($null -ne $summaryC8a.SectionA) -and ($null -ne $summaryC8a.SectionA.ValidationManifest)
 
     $outC8b = New-TempOutDir 'c8b'
     $summaryC8b = & $scriptPath `
@@ -500,9 +510,9 @@ try {
     $offOk  = ($summaryC8b.SectionAIncluded -eq $false)
     $nullOk = ($null -eq $summaryC8b.SectionA)
 
-    $passC8 = $incOk -and $graphOk -and $copiOk -and $offOk -and $nullOk
+    $passC8 = $incOk -and $graphOk -and $copiOk -and $manifestOk -and $offOk -and $nullOk
     Add-CaseResult -Name 'c8. summary SectionAIncluded/SectionA reflects -IncludeSectionA on and off' -Pass $passC8 `
-        -Detail ("on(inc={0},graph={1},copilot={2}); off(inc=false?{3},null?{4})" -f $incOk, $graphOk, $copiOk, $offOk, $nullOk)
+        -Detail ("on(inc={0},graph={1},copilot={2},manifest={3}); off(inc=false?{4},null?{5})" -f $incOk, $graphOk, $copiOk, $manifestOk, $offOk, $nullOk)
 }
 catch {
     Add-CaseResult -Name 'c8. summary SectionAIncluded/SectionA reflects -IncludeSectionA on and off' -Pass $false -Detail "threw: $($_.Exception.Message)"

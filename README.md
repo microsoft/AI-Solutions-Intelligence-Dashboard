@@ -2,13 +2,13 @@
 
 <div align="center">
 
-![Current Version](https://img.shields.io/badge/version-V27%20In%20Testing-orange)
+![Current Version](https://img.shields.io/badge/version-V27.1%20Controlled%20Pilot-yellow)
 
 **A single Power BI report that brings together source-dependent indicators for Copilot adoption, third-party AI activity, OAuth consent risk, off-hours/geo patterns, and optional Defender for Cloud Apps data.**
 
-> **V27 In Testing - September 4, 2026:** Visual redesign with collapsible filters, updated evidence cards, corrected month-over-month KPIs, improved benchmark spacing, actual Power BI preview images, and a new interpretation guide and walkthrough. The data model continues to use the V26 13-file CSV contract.
+> **V27.1 Controlled Customer Pilot - December 22, 2026:** Guarded remediation and independent package, refresh, DAX, visual, persistence, adversarial, and privacy validation are complete. This build is approved for bounded, manually supervised customer testing with the disclosures in the [customer testing guide](CUSTOMER_TESTING.md). It is **not production-certified**.
 >
-> **Current template:** [V27 In Testing](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit) is the repository's only published PBIT and has completed structural, privacy, CSV-contract, rendered-page, media, and exporter QA. "In Testing" communicates its experimental-use status, not incomplete release validation. The v26.2 query pack preserves the June 2026 live-validated query logic and adds September 2026 manual/PAX parity checks.
+> **Current customer-testing template:** [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit) is the repository's only published PBIT. Verify its [SHA-256 checksum](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit.sha256) before testing. The PBIT requires exactly 13 CSVs plus a current `validation-manifest.json`; use the full PAX `-IncludeSectionA` workflow or the documented finalizer. The v26.2 query pack preserves the June 2026 live-validated query logic and adds September 2026 manual/PAX parity checks.
 
 ### 📥 [Click Here to Download All Files](https://github.com/microsoft/AI-Solutions-Intelligence-Dashboard/archive/refs/heads/main.zip)
 
@@ -17,7 +17,8 @@
 [![Start Here](https://img.shields.io/badge/Guide-Start%20Here-brightgreen)](DATA_SETUP_START_HERE.md)
 [![Prerequisites](https://img.shields.io/badge/Setup-Prerequisites-0078D4)](#before-you-start-prerequisites)
 [![PAX Exporter](https://img.shields.io/badge/Tool-PAX%20Exporter-8A2BE2)](PAX_Exporter/README.md)
-[![V27 In Testing PBIT](https://img.shields.io/badge/Report-V27%20In%20Testing-orange)](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit)
+[![V27.1 Controlled Pilot PBIT](https://img.shields.io/badge/Report-V27.1%20Controlled%20Pilot-yellow)](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit)
+[![Customer Testing](https://img.shields.io/badge/Guide-Customer%20Testing-0078D4)](CUSTOMER_TESTING.md)
 [![Interpretation Guide](https://img.shields.io/badge/Guide-Interpretation-4B2D83)](INTERPRETATION_GUIDE.md)
 [![Interpretation Storyboard](https://img.shields.io/badge/Slides-Interpretation%20Storyboard-D67213)](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing%20-%20Interpretation%20Storyboard.pptx)
 [![Video Overview](https://img.shields.io/badge/Video-V27%20Overview-8A2BE2)](media/AI-Solutions-Intelligence-Dashboard-Overview.mp4)
@@ -38,13 +39,13 @@
 ---
 
 > [!WARNING]
-> **Experimental use and compliance notice:** V27 is **In Testing**. This template is an investigation and planning aid, not a sole source of truth for licensing, security, privacy, legal, compliance, personnel, or procurement decisions. Coverage depends on licensing, onboarding, connectors, retention, configured app/domain lists, permissions, and source availability. Risk scores and anomalies are heuristic triage signals, and file proximity is correlation - not proof of upload, disclosure, misuse, or data leakage. Customers are responsible for lawful collection, access controls, sensitivity labels, retention, and compliance. The public template does not upload customer data to this repository; customers control collection, storage, deployment, and sharing. The sample package is fabricated. See the full [usage and compliance disclaimer](INTERPRETATION_GUIDE.md#usage-and-compliance-disclaimer).
+> **Controlled-pilot and compliance notice:** V27.1 is approved only for bounded, manually supervised customer testing. It is **not production-certified** and is not a sole source of truth for licensing, security, privacy, legal, compliance, personnel, or procurement decisions. Coverage depends on licensing, onboarding, connectors, retention, configured app/domain lists, permissions, and source availability. Risk scores and anomalies are heuristic triage signals, and file proximity is correlation - not proof of upload, disclosure, misuse, or data leakage. Customers are responsible for lawful collection, access controls, sensitivity labels, retention, and compliance. The public template does not upload customer data to this repository; customers control collection, storage, deployment, and sharing. The sample package is fabricated. See the [customer testing conditions](CUSTOMER_TESTING.md) and full [usage and compliance disclaimer](INTERPRETATION_GUIDE.md#usage-and-compliance-disclaimer).
 
 ## ▶️ Report preview
 
 <div align="center"><img src="images/report-preview.gif" alt="Animated preview of all 10 AI Solutions Intelligence Dashboard pages using synthetic sample data" width="900"></div>
 
-*Actual Power BI Desktop captures from the V27 In Testing template, loaded with the repository's deterministic synthetic sample data. No tenant or employee data is shown. The original illustrative V26 carousel is preserved in [`archive/design-reference/v26-illustrative-preview`](archive/design-reference/v26-illustrative-preview/README.md).*
+*Actual Power BI Desktop captures from the V27 design lineage, loaded with the repository's deterministic synthetic sample data. V27.1 retains this 10-page layout. No tenant or employee data is shown. The original illustrative V26 carousel is preserved in [`archive/design-reference/v26-illustrative-preview`](archive/design-reference/v26-illustrative-preview/README.md).*
 
 > 🎬 **AI Solutions Intelligence Dashboard Overview (video):** a quick walkthrough of the dashboard's capabilities, interpretation guidance, and data-collection paths.
 >
@@ -61,9 +62,9 @@ path.
 | What you need | Requirement |
 |---|---|
 | Windows and Power BI | A supported Windows environment with the latest [Power BI Desktop](https://www.microsoft.com/en-us/download/details.aspx?id=58494) |
-| Current report template | [AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit), the only published PBIT |
+| Current report template | [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit), the only published PBIT |
 | PowerShell | [PowerShell 7+](https://learn.microsoft.com/powershell/scripting/install/installing-powershell) and `ExchangeOnlineManagement` for Purview audit collection; `Microsoft.Graph` is needed only for the manual Graph examples |
-| CSV folder | One local Windows folder for all 13 files, for example `C:\AI_Usage_Data\` |
+| Validated data folder | One local Windows folder containing exactly 13 CSVs plus `validation-manifest.json`, for example `C:\AI_Usage_Data\` |
 | Microsoft Graph access | A full PAX export needs `User.Read.All`, `LicenseAssignment.Read.All`, `AuditLog.Read.All`, and `ThreatHunting.Read.All`: use delegated permissions with `-AccessToken`, or application permissions with an app registration. Tenant admin consent is required, and delegated collection also requires a supported Entra or Defender role |
 | Audit and hunting access | Exchange Online **View-Only Audit Logs** or **Audit Logs** for `Search-UnifiedAuditLog`; Purview **Audit Reader** or **Audit Manager** for portal export; Defender XDR **Security Reader**, **Global Reader**, or assigned Unified RBAC hunting access |
 | Source licenses and onboarding | The products and data sources you want to report on must be licensed, enabled, connected, and retaining data. Entra ID P2 supports sign-in events, MDE Plan 2 supplies device-event tables, and Defender for Cloud Apps is optional for MDA-backed pages |
@@ -79,7 +80,8 @@ steps. Never store access tokens or client secrets in repository files.
 
 ## 🧭 Choose how to collect your data
 
-Every tenant loads the **same report** from the **same 13 CSV files** — you just pick how to generate them.
+Every tenant loads the **same report** from the **same validated 13-CSV
+package** — you just pick how to generate it.
 
 <table>
 <tr>
@@ -108,7 +110,8 @@ Use conservative adaptive time partitioning for repeatable Advanced Hunting expo
 ### 🧪 Just exploring
 **Sample data**
 
-Download the matching synthetic CSV package and tour the report with no tenant access.
+Download the matching synthetic package, run its fail-closed preparation script,
+and tour the report with no tenant access.
 
 ➡️ **[Download Sample Data ZIP](AI-Solutions-Intelligence-Dashboard-V26-Sample-Data.zip)** · [Sample Data Generator](build_v26_sample_data.py)
 
@@ -140,7 +143,8 @@ Every CSV, click-by-click — Graph, Purview, and Defender.
 
 **3 · [Automated exporter](PAX_Exporter/README.md)**
 
-Run the PAX scripts to produce all 13 files with conservative partitioning.
+Run the PAX exporter to produce and seal the validated 13-CSV package with
+conservative partitioning.
 
 </td>
 </tr>
@@ -373,9 +377,13 @@ Thank you!
 
 ### Step 1. Collect Your Data (CSVs)
 
-The dashboard expects 13 CSV filenames. Populate each source available in your tenant and use an exact header-only stub for any unavailable source. Save all files in a single folder (for example, `C:\AI_Usage_Data\`).
+The dashboard expects exactly 13 CSV filenames plus a current
+`validation-manifest.json`. Populate each source available in your tenant and
+use an exact header-only stub for any unavailable source. Save all files in a
+single folder (for example, `C:\AI_Usage_Data\`), then run the documented
+manifest finalizer.
 
-#### Path A — Setup without MDA (M365 E3/E5 + MDE Plan 2)
+#### Path A — Setup without MDA (available or partial source coverage)
 
 Collect the available baseline CSVs using Microsoft Graph, Purview Audit, and
 Defender Advanced Hunting, then create header-only files for unavailable
@@ -430,7 +438,7 @@ See [INSTRUCTIONS_v26.md](INSTRUCTIONS_v26.md) for the complete PowerShell scrip
 
 ---
 
-#### Path B — Setup with Full MDA (M365 E5 + MDE Plan 2 + MDA)
+#### Path B — Setup with Full MDA source coverage
 
 Collect all 10 baseline CSVs from Path A, then populate the 3 MDA CSVs with real data from App Governance alerts, Cloud Discovery exports, and Conditional Access App Control session logs.
 
@@ -494,9 +502,11 @@ Ensure you have the required software, roles, and (optionally) Defender services
 
 #### Option C: Enable Microsoft Defender for Endpoint (MDE Plan 2)
 
-Required for the Behavioral Risk and Shadow AI pages.
+Required for file-proximity and client-channel signals used by Behavioral Risk
+and related analysis. MDE Plan 2 does not provide `CloudAppEvents`, which is
+required by the Shadow AI activity page.
 
-1. **Verify licence** — Microsoft 365 admin centre → Billing → Your products. Confirm you have M365 E5, or E3 + MDE Plan 2 add-on.
+1. **Verify licence and cohort** — Microsoft 365 admin centre → Billing → Your products. Confirm MDE Plan 2 coverage for the intended devices/users, whether supplied through E5/E7 or a qualifying standalone entitlement.
 2. **Onboard devices** — Defender XDR portal → Settings → Endpoints → Onboarding. Use Intune (simplest), Group Policy, or local script.
 3. **Verify Advanced Hunting tables** — run `DeviceFileEvents | take 1` and `DeviceNetworkEvents | take 1` in Defender XDR → Hunting. If "table not found", wait 24 hours after onboarding.
 
@@ -513,12 +523,16 @@ Required for the Behavioral Risk and Shadow AI pages.
 
 <br>
 
-1. Download [AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit), the repository's only published template.
-2. Double-click the file → Power BI Desktop opens
-3. When prompted for **`AI_Data_Folder_Path`**, paste your folder path:
-   - Windows: `C:\AI_Usage_Data`
-4. Click **Load** → wait 1–3 minutes for refresh
-5. **File → Save As** → save as `.pbix` with a descriptive name (e.g. `AI_Solutions_<TenantName>_<YYYY-MM-DD>.pbix`)
+1. Download [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit), the repository's only published template.
+2. Generate `validation-manifest.json` after all 13 CSVs are final.
+3. Double-click the file → Power BI Desktop opens.
+4. Enter all four values printed by the finalizer:
+   - `AI_Data_Folder_Path`
+   - `AI_Expected_Window_Start_Utc`
+   - `AI_Expected_Window_End_Utc`
+   - `AI_Maximum_Manifest_Age_Hours` (`36` for the controlled pilot)
+5. Click **Load** → wait 1–3 minutes for refresh.
+6. **File → Save As** → save as `.pbix` with a descriptive name (e.g. `AI_Solutions_<TenantName>_<YYYY-MM-DD>.pbix`).
 
 </details>
 
@@ -610,20 +624,25 @@ content requires PPU access for consumers.
 
 <br>
 
-**Architecture:** The V27 PBIT builds on the unified V26 data model that replaced two parallel reports (`v22_E5_NoMDA_v2` and `v22_E5V3`). It gracefully handles the available customer tier. MDA-specific pages are clearly suffixed `(MDA)` and display a friendly yellow overlay when the underlying data is empty. No conditional DAX logic is needed — empty CSVs simply produce empty visuals.
+**Architecture:** The V27.1 PBIT builds on the unified V26 data model that replaced two parallel reports (`v22_E5_NoMDA_v2` and `v22_E5V3`). It gracefully handles available source data. MDA-specific pages are clearly suffixed `(MDA)` and display a friendly yellow overlay when the underlying data is empty. No conditional DAX logic is needed — empty CSVs simply produce empty visuals.
 
 **Tier model:** The report contains 10 pages total. Executive Summary, Copilot Deep Dive, Benchmarks & Targets, and the reference pages use Graph/Purview or static data. Behavioral Risk uses MDE and Entra signals. Activity, Shadow AI, department-intensity, and department-breakdown visuals depend on `CloudAppEvents` from Defender for Cloud Apps. Shadow AI Catalog (MDA) uses Cloud Discovery.
 
-**Measures:** 123 total measures across 7 tables, including 5 interactive what-if parameter sliders, executive narrative verdicts, risk funnels, department-level scatter quadrant analysis, and the dynamic Copilot-surface measure.
+**Measures:** The model includes interactive what-if parameter sliders, executive narrative verdicts, risk funnels, department-level scatter quadrant analysis, and dynamic Copilot-surface measures.
 
 **Empty-CSV fallback:** Rather than `try ... otherwise` in M (which can mask real refresh errors), customers create header-only stub CSVs. When MDA is later deployed, simply overwrite the stubs with real exports — same PBIT, no changes needed.
 
+**Fail-closed package validation:** The PBIT verifies the exact 13-file set,
+current source-window evidence, row counts, byte lengths, and SHA-256 hashes
+from `validation-manifest.json`. Regenerate the manifest after every data
+collection or CSV edit.
+
 **Release integrity:**
 ```powershell
-Get-FileHash '.\AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit' -Algorithm SHA256
+Get-FileHash '.\AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit' -Algorithm SHA256
 ```
 
-Expected SHA-256: `B0011494DDC4E2F4B42E19B25ED83AC8374A7D756186A713D4CDC31773C01B03`.
+Expected SHA-256: `0C579A0A8977F53198C53F7312E56EDB253AB0D82BCA94DFD93439AFC70EC779`.
 Superseded V26 PBIT artifacts and their root generator were removed so the
 repository exposes one unambiguous template download. Their implementation
 history remains available through Git.

@@ -1,31 +1,38 @@
-# AI Solutions Intelligence Dashboard V27 In Testing - Interpretation Guide
+# AI Solutions Intelligence Dashboard V27.1 Controlled Pilot - Interpretation Guide
 
-This guide explains how to read the V27 In Testing report, what each signal may
+This guide explains how to read the V27.1 Controlled Pilot report, what each signal may
 indicate, and what to verify before taking action. It applies to:
 
-- `AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit`
-- The 13-file CSV contract documented in
+- `AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit`
+- The validated 13-CSV package plus `validation-manifest.json` documented in
   [DATA_SETUP_START_HERE.md](DATA_SETUP_START_HERE.md)
 - The actual Power BI captures in `images/v27-report-pages`
 
 The screenshots use deterministic, fabricated sample data. Their values do not
 describe a real tenant and must not be used for operational decisions.
 
+V27.1 is approved for bounded, manually supervised customer testing with the
+conditions in [CUSTOMER_TESTING.md](CUSTOMER_TESTING.md). It is not
+production-certified.
+
 ## Start with these safeguards
 
 1. **Confirm data coverage.** Open Tier Comparison and verify which source systems
    are populated. An empty visual can mean no matching activity, a header-only
    stub, unavailable licensing, missing onboarding, or expired retention.
-2. **Confirm the reporting period and filters.** The report combines sources with
+2. **Align cohort and denominator.** The exporter does not automatically filter
+   results to E5/E7 users. If activity telemetry covers only a subset, do not
+   interpret workforce-wide percentages as complete.
+3. **Confirm the reporting period and filters.** The report combines sources with
    different retention windows and grains. A date selection cannot recover data
    that a source no longer retains.
-3. **Treat scores as triage signals.** Risk scores, geo anomalies, file proximity,
+4. **Treat scores as triage signals.** Risk scores, geo anomalies, file proximity,
    estimated prompts, and sanction labels prioritize review. They are not proof of
    misuse, disclosure, policy breach, or malicious intent.
-4. **Corroborate before acting.** Review the underlying source event, device,
+5. **Corroborate before acting.** Review the underlying source event, device,
    account, policy, and business context before personnel, compliance, licensing,
    or security action.
-5. **Protect exported data.** CSVs and reports can contain user identifiers, IP
+6. **Protect exported data.** CSVs and reports can contain user identifiers, IP
    addresses, locations, user agents, and resource names. They are not
    automatically labeled, encrypted, or access-controlled.
 
@@ -57,6 +64,12 @@ classified as shadow AI.
 
 - Compare adoption cards with the monthly adoption trend before drawing a
   conclusion from a single period.
+- `Copilot Adoption %` is observed active Copilot users divided by eligible
+  `EntraUsers.csv` rows. It is not limited to licensed Copilot users and can be
+  understated when activity telemetry covers only a subset.
+- `Copilot License Utilization` compares observed active licensed Copilot users
+  with users identified as holding `Microsoft_365_Copilot`. Use it for the
+  licensed cohort only when license inventory and activity coverage are aligned.
 - Use the service breakdown to understand observed activity mix, not procurement
   ownership or security approval.
 - Read the non-Microsoft prompt trend as an estimate derived from activity/session
@@ -286,7 +299,8 @@ Use the role and source matrix in
 | --- | --- | --- |
 | AI Users | Distinct users observed in any configured AI activity source | Limited to available telemetry and identity resolution |
 | Workforce Adoption % | Observed AI users divided by the report's workforce denominator | Denominator quality depends on `EntraUsers.csv` |
-| Copilot Adoption % | Licensed users with observed Copilot activity divided by licensed users | Audit-derived and can differ from official usage reports |
+| Copilot Adoption % | Observed active Copilot users divided by eligible rows in `EntraUsers.csv` | Activity-based, not license-scoped; partial telemetry can understate it |
+| Copilot License Utilization | Active licensed Copilot users divided by licensed Copilot users | Requires aligned `Microsoft_365_Copilot` inventory and activity coverage |
 | Copilot Prompts | `CopilotInteraction` audit events summarized by surface and period | Directional; not guaranteed equivalent to product-report prompt metrics |
 | Non-Microsoft Activity (estimated) | Modeled activity for configured third-party AI tools | Not an actual prompt count |
 | Active Days | Distinct dates with observed activity | Source and timezone definitions affect the value |
@@ -303,6 +317,15 @@ Use the role and source matrix in
 
 ## Data, licensing, and refresh limitations
 
+- The report can run when only a subset of users has E5/E7 or qualifying
+  standalone licenses. One authorized collector identity/app supplies access;
+  individual observed users do not sign in to the exporter.
+- Collector permissions do not prove complete population coverage. Licensing,
+  device onboarding, connectors, audit enablement, retention, and source policy
+  determine which rows are returned.
+- A full-directory `EntraUsers.csv` combined with subset-only Purview or Defender
+  telemetry creates a mixed-coverage report. Scope the directory and telemetry to
+  the same pilot cohort, or label workforce-wide percentages as incomplete.
 - Microsoft Purview Audit Standard supports audit search with license-dependent
   retention; Audit Premium is needed for Premium retention and features.
 - Native Defender Advanced Hunting commonly exposes a limited retention window.
@@ -321,10 +344,11 @@ Use the role and source matrix in
 
 ## Usage and compliance disclaimer
 
-This V27 template is experimental and **In Testing**. It is provided as a
-customizable analysis aid, without warranties or guarantees of completeness,
-fitness, or accuracy. It is not a sole source of truth for licensing, security,
-privacy, legal, compliance, personnel, or procurement decisions.
+This V27.1 template is approved only for a controlled customer pilot. It is
+provided as a customizable analysis aid, without warranties or guarantees of
+completeness, fitness, or accuracy. It is not production-certified or a sole
+source of truth for licensing, security, privacy, legal, compliance, personnel,
+or procurement decisions.
 
 This public template does not upload customer-supplied data to this GitHub
 repository. Customers choose and control the collection, storage, Power BI

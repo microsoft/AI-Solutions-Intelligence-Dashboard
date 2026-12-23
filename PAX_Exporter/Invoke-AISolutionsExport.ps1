@@ -27,9 +27,9 @@
     ai_activity_sessions.csv. The other three Advanced Hunting presets continue.
 
     With -IncludeSectionA, the orchestrator also runs the bundled Graph and
-    Purview collectors to produce the remaining six CSVs, for all thirteen
-    dashboard artifacts in one command. This path requires the additional Graph
-    permissions plus an active Connect-ExchangeOnline session.
+    Purview collectors to produce the remaining six CSVs, then validates and
+    seals all thirteen CSVs in validation-manifest.json. This path requires the
+    additional Graph permissions plus an active Connect-ExchangeOnline session.
 
     Each preset is run through the existing Export-DefenderAdvancedHunting.ps1
     using the SAME invocation contract as Invoke-SmokeTest.ps1 (a splat
@@ -53,7 +53,8 @@
 
 .PARAMETER OutputDirectory
     Directory that receives all produced CSVs: seven baseline artifacts, plus
-    six Section-A artifacts when -IncludeSectionA is set. Created if missing.
+    six Section-A artifacts, Purview collection evidence, and
+    validation-manifest.json when -IncludeSectionA is set. Created if missing.
 
 .PARAMETER TimeColumn
     Time column used for filtering / subdivision by every preset. Defaults to
@@ -91,7 +92,8 @@
 
 .PARAMETER IncludeSectionA
     Produces the six Graph/Purview/Entra Section-A artifacts in addition to the
-    seven baseline artifacts, yielding the complete 13-file dashboard package.
+    seven baseline artifacts, then validates and seals the complete 13-CSV
+    dashboard package.
 
 .PARAMETER GraphQueryExecutor
     INJECTION SEAM FOR TESTING the Section-A Graph collector.
@@ -236,9 +238,11 @@ if (-not (Test-Path $OutputDirectory)) {
 # ---------------------------------------------------------------------------
 $graphCollector   = Join-Path $PSScriptRoot 'Collect-AISolutionsGraph.ps1'
 $copilotCollector = Join-Path $PSScriptRoot 'Collect-AICopilotUsage.ps1'
+$manifestBuilder  = Join-Path $PSScriptRoot 'New-AISolutionsValidationManifest.ps1'
 if ($IncludeSectionA) {
     if (-not (Test-Path $graphCollector))   { throw "Section-A collector not found at '$graphCollector'." }
     if (-not (Test-Path $copilotCollector)) { throw "Section-A collector not found at '$copilotCollector'." }
+    if (-not (Test-Path $manifestBuilder))  { throw "Validation manifest builder not found at '$manifestBuilder'." }
 
     $hasGraphExecutor = ($null -ne $GraphQueryExecutor)
     if (-not ($hasGraphExecutor -or $hasToken -or $hasAppReg)) {
@@ -382,11 +386,17 @@ if ($IncludeSectionA) {
     }
     $copilotResult = & $copilotCollector @copilotArgs
 
+    $validationManifest = & $manifestBuilder `
+        -OutputDirectory $OutputDirectory `
+        -StartDate $StartDate `
+        -EndDate $EndDate
+
     $sectionA = [PSCustomObject]@{
         GraphResult   = $graphResult
         CopilotResult = $copilotResult
+        ValidationManifest = $validationManifest
     }
-    Write-Host "  Section-A: Graph + Purview collectors complete (6 CSVs)" -ForegroundColor Green
+    Write-Host "  Section-A: Graph + Purview collectors and validation manifest complete" -ForegroundColor Green
 }
 
 # ---------------------------------------------------------------------------

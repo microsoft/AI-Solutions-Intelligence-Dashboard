@@ -1,13 +1,19 @@
-# AI Solutions Intelligence Dashboard v26.2 / V27 In Testing - Setup Instructions
+# AI Solutions Intelligence Dashboard v26.2 / V27.1 Controlled Pilot - Setup Instructions
 
 **One report. Two paths.** Choose the path that matches your tenant.
 
 | Path | Who it's for | CSVs you populate | CSVs you stub |
 |---|---|---|---|
-| **Path A — No MDA** | M365 E5 + MDE Plan 2, MDA not deployed | Up to 9 baseline CSVs | 3 MDA stubs plus an `ai_activity_sessions.csv` stub |
-| **Path B — Full MDA** | M365 E5 + MDE Plan 2 + MDA + App Governance | All 13 CSVs | 0 |
+| **Path A — No MDA** | Tenants without MDA or with partial Entra, Purview, or MDE coverage | Up to 9 baseline CSVs | 3 MDA stubs plus an `ai_activity_sessions.csv` stub |
+| **Path B — Full MDA** | Tenants with MDA, required connectors, and coverage for the intended cohort | All 13 CSVs | 0 |
 
 The PBIT is identical for both paths — the difference is just what's in the data folder.
+
+> **Controlled pilot:** V27.1 is approved for bounded, supervised customer
+> testing, not production. Mixed-license tenants can run it, but the exporter
+> does not automatically filter to E5/E7 users. Align the `EntraUsers.csv`
+> denominator with the telemetry cohort or label adoption percentages as partial.
+> See [CUSTOMER_TESTING.md](CUSTOMER_TESTING.md).
 
 > **Validation scope:** v26.2 synchronizes the manual AI detection catalogs and output semantics with the current PAX exporter and adds credential-free regression checks. The core query logic retains its June 2026 live-tenant validation; newly added app/domain matches still depend on the names and URLs exposed by your tenant.
 
@@ -44,8 +50,9 @@ The PBIT is identical for both paths — the difference is just what's in the da
 ## Step 0 — Prerequisites
 
 - Power BI Desktop (latest supported Windows release)
-- One Windows folder for all CSVs, e.g. `C:\AI_Usage_Data\`
-- The current and only published PBIT: [AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit)
+- One Windows folder for exactly 13 CSVs plus the generated validation manifest,
+  e.g. `C:\AI_Usage_Data\`
+- The current and only published PBIT: [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit)
 - The KQL pack: [kql_queries_v22_E5V3.kql](kql_queries_v22_E5V3.kql)
 
 Permissions you will need over the course of setup:
@@ -115,6 +122,16 @@ Get-MgUser -All `
 ### 1.2  Copilot usage CSVs  (Purview Audit)
 
 Run `PAX_Exporter\Collect-AICopilotUsage.ps1`. It searches Purview Audit for `CopilotInteraction` events and writes both `ai_copilot_usage_graph.csv` (the compatibility-wide schema) and `ai_copilot_surface_usage.csv` (one row per user, month, and observed surface). The normalized file prefers `AppHost`, falls back to `Workload`, retains the raw source values, and automatically includes new surfaces.
+
+Use the same half-open reporting window that you use for the other sources:
+
+```powershell
+Connect-ExchangeOnline
+.\PAX_Exporter\Collect-AICopilotUsage.ps1 -OutputDirectory 'C:\AI_Usage_Data' -StartDate '<START_DATE>' -EndDate '<END_DATE>'
+```
+
+This collector also writes `.aisid-purview-collection.json`, which the required
+manifest finalizer uses to prove the source window and collection completeness.
 
 The collector can return more than 50,000 records overall. It safely splits any date window that reaches the 50,000-record audit-session ceiling and de-duplicates the half-open child windows. If a one-minute window itself reaches the ceiling, collection fails explicitly rather than publishing a silently truncated export.
 
@@ -643,14 +660,29 @@ CloudAppEvents
 
 ---
 
-## Step 4 - Open the PBIT
+## Step 4 - Validate the package and open the PBIT
 
-1. Double-click [AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit), the repository's only published template.
-2. When prompted for **`AI_Data_Folder_Path`**, paste your folder path:
-   - Windows: `C:\AI_Usage_Data`
-3. Click **Load**
-4. Wait for refresh (1–3 min depending on tenant size)
-5. **File → Save As** → save as PBIX with a descriptive name (e.g. `AI_Solutions_<TenantName>_<YYYY-MM-DD>.pbix`)
+1. After all 13 CSVs are final, run:
+   ```powershell
+   .\PAX_Exporter\New-AISolutionsValidationManifest.ps1 -OutputDirectory 'C:\AI_Usage_Data' -StartDate '<START_DATE>' -EndDate '<END_DATE>'
+   ```
+   The command must finish successfully and write
+   `validation-manifest.json`. It rejects missing/additional CSVs, invalid
+   headers or typed values, incomplete/stale Purview evidence, and
+   source-window mismatches.
+2. Double-click [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit), the repository's only published template.
+3. Enter all four values printed by the finalizer:
+
+   | Parameter | Pilot value |
+   | --- | --- |
+   | `AI_Data_Folder_Path` | `C:\AI_Usage_Data` |
+   | `AI_Expected_Window_Start_Utc` | Printed UTC start |
+   | `AI_Expected_Window_End_Utc` | Printed UTC end |
+   | `AI_Maximum_Manifest_Age_Hours` | `36` |
+
+4. Click **Load**.
+5. Wait for refresh (1–3 min depending on tenant size).
+6. **File → Save As** → save as PBIX with a descriptive name (e.g. `AI_Solutions_<TenantName>_<YYYY-MM-DD>.pbix`).
 
 ---
 
@@ -675,8 +707,11 @@ CloudAppEvents
 To keep the report current:
 1. Re-run Steps 1.x (and 3.x for Path B) on whatever cadence you want — weekly is typical.
 2. Overwrite the CSVs in your data folder.
-3. In Power BI Desktop: **Home → Refresh**, save.
-4. For Power BI Service refresh, either keep the local/UNC Folder source and configure an on-premises data gateway, or redesign the Power Query source to use the SharePoint/OneDrive connector and configure its credentials before publishing. Publishing alone does not make `C:\AI_Usage_Data` refreshable in the service.
+3. Rerun the Step 4 manifest finalizer with the new source window. Do not reuse
+   a manifest after any CSV changes.
+4. Update the two expected-window parameters if the window changed.
+5. In Power BI Desktop: **Home → Refresh**, save.
+6. For Power BI Service refresh, either keep the local/UNC Folder source and configure an on-premises data gateway, or redesign the Power Query source to use the SharePoint/OneDrive connector and configure its credentials before publishing. Publishing alone does not make `C:\AI_Usage_Data` refreshable in the service.
 
 ---
 
@@ -685,8 +720,9 @@ To keep the report current:
 When MDA gets deployed in your tenant later:
 1. Run KQL Sections B6 / B7 / B8
 2. **Overwrite** the three stub CSVs with the real exports
-3. Refresh the report — MDA pages light up automatically
-4. No PBIT change needed
+3. Regenerate `validation-manifest.json`
+4. Refresh the report — MDA pages light up automatically
+5. No PBIT change needed
 
 ---
 
@@ -700,12 +736,14 @@ When MDA gets deployed in your tenant later:
 | Weekly Days > 7 | Old PBIT version | Re-download the latest PBIT; the `Weekly Days Used per User` measure is hard-capped at 7 |
 | "Behavioral Risk" page empty | Missing MDE Plan 2 export | Re-export `ai_file_proximity.csv` and `ai_offhours_geo.csv` (Steps 1.6, 1.7) |
 | Calendar slicer day-grain doesn't filter facts | Expected — fact tables are at month grain | Use Year / Quarter / Month slicer instead |
+| Package validation failed | Manifest missing/stale, source-window mismatch, or a CSV changed after finalization | Correct the reported package issue and rerun `New-AISolutionsValidationManifest.ps1`; do not bypass the gate |
 
 ---
 
 ## Interpretation and data protection
 
-- V27 is experimental and **In Testing**. Use the
+- V27.1 is approved for a controlled customer pilot and is **not
+  production-certified**. Use the
   [interpretation guide](INTERPRETATION_GUIDE.md) before operational use.
 - Risk scores, geo anomalies, file proximity, and estimated prompts are heuristic
   triage signals. They are not proof of misuse, disclosure, policy breach, or data
@@ -724,7 +762,7 @@ When MDA gets deployed in your tenant later:
 
 | File | Source | Schema |
 |---|---|---|
-| [AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit](AI-Solutions-Intelligence-Dashboard%20V27%20In%20Testing.pbit) | Current and only published Power BI template; uses the V26 13-file contract | — |
+| [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit) | Current and only published Power BI template; requires the 13-file contract plus `validation-manifest.json` | — |
 | [AI_Usage_v26_Blueprint.md](AI_Usage_v26_Blueprint.md) | Architecture & page-tier mapping | — |
 | [kql_queries_v22_E5V3.kql](kql_queries_v22_E5V3.kql) | All collection queries (A1–A5, B2–B8) | — |
 

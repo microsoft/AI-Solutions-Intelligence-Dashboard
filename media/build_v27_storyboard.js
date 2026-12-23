@@ -274,7 +274,14 @@ function addImageFrame(slide, imagePath, x, y, w, h) {
     fill: { color: C.palePurple },
     line: { color: C.violet, width: 1.1 },
   });
-  slide.addImage({ path: imagePath, x: imageX, y: imageY, w: imageW, h: imageH });
+  slide.addImage({
+    path: imagePath,
+    altText: "Power BI report page using fabricated sample data",
+    x: imageX,
+    y: imageY,
+    w: imageW,
+    h: imageH,
+  });
   slide.addText("Actual V27 Power BI capture - fabricated sample data", {
     x: imageX,
     y: imageY + imageH + 0.07,
