@@ -83,7 +83,7 @@ $secret = Read-Host -AsSecureString 'Client secret'
 | Placeholder | Where to find it |
 |---|---|
 | `2026-01-01` / `2026-07-01` | Your reporting date window (change these dates) |
-| `C:\AI_Usage_Data` | The folder where you want the 13 CSV files saved |
+| `C:\AI_Usage_Data` | The folder where the 13 CSVs, collection evidence, and validation manifest are written |
 | `<TENANT_ID>` | Entra admin center → your app registration → **Directory (tenant) ID** |
 | `<CLIENT_ID>` | Entra admin center → your app registration → **Application (client) ID** |
 | `$secret` | Already set by Command 1 — do not replace this |

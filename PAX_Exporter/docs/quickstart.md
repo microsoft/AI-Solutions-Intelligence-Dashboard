@@ -86,7 +86,7 @@ presets.
 |---|---|
 | `<START_DATE>` | Start of your date window, e.g. `2026-01-01` |
 | `<END_DATE>` | End of your date window (exclusive), e.g. `2026-07-01` |
-| `C:\AI_Usage_Data` | Folder where you want the 13 CSV files saved |
+| `C:\AI_Usage_Data` | Folder where the 13 CSVs, collection evidence, and validation manifest are written |
 | `<YOUR_ACCESS_TOKEN>` | The token you copied from Graph Explorer or Azure CLI |
 | `<TENANT_ID>` | Entra admin center → your app → **Directory (tenant) ID** |
 | `<CLIENT_ID>` | Entra admin center → your app → **Application (client) ID** |

@@ -2,7 +2,13 @@
 
 A friendly, step-by-step guide to collecting the data the **AI Solutions Intelligence Dashboard** needs — written for people who are **not** IT experts. No prior scripting experience required.
 
-By the end you'll have **13 CSV files** in one folder and an open Power BI report showing your organization's AI usage.
+By the end you'll have **13 CSV files plus a validation manifest** in one folder
+and an open Power BI report showing your organization's AI usage.
+
+> **Controlled customer pilot:** use
+> [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit)
+> and review the [customer testing conditions](CUSTOMER_TESTING.md). This build is
+> approved for bounded, supervised testing; it is not production-certified.
 
 > **Two detailed guides already exist** if you want the deep version:
 > - Manual, click-by-click: [INSTRUCTIONS_v26.md](INSTRUCTIONS_v26.md)
@@ -14,7 +20,10 @@ By the end you'll have **13 CSV files** in one folder and an open Power BI repor
 
 ## Choose your method
 
-There are two ways to collect the data. Both produce the **same 13 CSV files** and open the **same** report. Pick **one** option below and follow it from top to bottom — every step you need is inside that option, so you never have to jump back and forth.
+There are two ways to collect the data. Both produce the **same validated
+13-CSV package** and open the **same** report. Pick **one** option below and
+follow it from top to bottom — every step you need is inside that option, so you
+never have to jump back and forth.
 
 - **Option 1 — Manual (copy & paste)** — best for a one-time pull when the expected event volume fits the portal export limits. Mostly copy-paste from the Defender portal; a few files need PowerShell.
 - **Option 2 — Automated exporter (run a script)** — best for repeat or high-volume pulls. It conservatively partitions Advanced Hunting queries into smaller time windows and surfaces saturation warnings.
@@ -24,6 +33,33 @@ There are two ways to collect the data. Both produce the **same 13 CSV files** a
 Go to [Option 1](#option-1--manual-step-by-step) · Go to [Option 2](#option-2--automated-step-by-step)
 
 > **Heads-up on wording:** the detailed guide [INSTRUCTIONS_v26.md](INSTRUCTIONS_v26.md) uses **"Path A / Path B"** to mean something different — whether your tenant has **MDA** (Microsoft Defender for Cloud Apps). That is a separate choice from **Option 1 vs Option 2** here.
+
+---
+
+## Check source coverage before you collect
+
+The report can run when only part of the workforce has E5/E7 or qualifying
+standalone licenses. One authorized collector identity or app calls the APIs;
+individual observed users do not sign in to the exporter or report. The exporter
+does **not** automatically restrict rows to E5/E7 users.
+
+Licensing, onboarding, connectors, and retention still determine which
+users/devices/events each source returns. It is therefore possible to load a full
+directory from `EntraUsers.csv` while Defender or Purview telemetry covers only a
+subset. Before testing:
+
+1. Record the intended pilot cohort and reporting window.
+2. Confirm coverage separately for Entra, Purview Audit, MDE, and MDA.
+3. Use exact header-only stubs only when an entire source is unavailable.
+4. Do not mix a workforce-wide denominator with subset-only activity without
+   labeling the result as partial coverage.
+
+`Copilot Adoption %` is activity-based: observed active Copilot users divided by
+eligible rows in `EntraUsers.csv`. Partial activity coverage can understate it.
+`Copilot License Utilization` instead compares active licensed Copilot users with
+users whose `assignedLicenses` contains `Microsoft_365_Copilot`; it is the better
+licensed-cohort view when both the license inventory and activity source cover
+that cohort. See [Customer Testing](CUSTOMER_TESTING.md#mixed-license-and-partial-coverage-pilots).
 
 ---
 
@@ -39,7 +75,8 @@ Follow these steps in order. The full click-by-click detail (with every query) i
 
 ### Step 1 — Make one folder for your data
 
-Create a single, empty folder to hold all 13 CSV files. For example:
+Create a single, empty folder to hold all 13 CSV files and their generated
+validation manifest. For example:
 ```
 C:\AI_Usage_Data\
 ```
@@ -128,27 +165,62 @@ Install-Module Microsoft.Graph -Scope CurrentUser
 > `ai_copilot_usage_graph.csv` and `ai_copilot_surface_usage.csv` require Purview Audit and the Exchange module: `Install-Module ExchangeOnlineManagement -Scope CurrentUser`. The normalized surface file retains every workload Purview reports rather than limiting the dashboard to a fixed app list.
 
 ### Step 5 — Graph and Purview files (PowerShell 7)
-Use `Collect-AISolutionsGraph.ps1` for Entra users, license SKU names, app consents, sign-ins, and the catalog seed. Use `Collect-AICopilotUsage.ps1` for both Purview Copilot files. The collector can return more than 50,000 records overall by adaptively splitting saturated date windows; it stops with an error rather than silently truncating if even a one-minute window reaches the service ceiling. The exact commands are in [PAX_Exporter/README.md](PAX_Exporter/README.md).
+Use `Collect-AISolutionsGraph.ps1` for Entra users, license SKU names, app
+consents, sign-ins, and the catalog seed. Use
+`Collect-AICopilotUsage.ps1` for both Purview Copilot files, passing the same
+`-StartDate` and `-EndDate` used for the other exports. The collector can return
+more than 50,000 records overall by adaptively splitting saturated date
+windows; it stops with an error rather than silently truncating if even a
+one-minute window reaches the service ceiling. The exact commands are in
+[PAX_Exporter/README.md](PAX_Exporter/README.md).
 
 ---
 
-### Step 6 — Open the dashboard
+### Step 6 — Validate and seal the data package
+
+After all 13 CSVs are ready, run:
+
+```powershell
+.\PAX_Exporter\New-AISolutionsValidationManifest.ps1 -OutputDirectory 'C:\AI_Usage_Data' -StartDate '<START_DATE>' -EndDate '<END_DATE>'
+```
+
+The finalizer verifies the exact file set, headers, typed values, current
+Purview completeness evidence, row counts, byte lengths, and hashes. It writes
+`validation-manifest.json` and prints the four Power BI parameter values. Any
+CSV edit after this step invalidates the package; rerun the finalizer before
+refreshing.
+
+---
+
+### Step 7 — Open the dashboard
 
 1. Make sure Power BI Desktop is installed (get it free from the Microsoft Store).
-2. Double-click **AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit**, the repository's only published template.
-3. When it asks for **AI_Data_Folder_Path**, type the folder from Step 1, for example:
-   ```
-   C:\AI_Usage_Data
-   ```
-4. Click **Load**. Power BI reads your 13 CSV files and builds the report. 🎉
+2. Double-click **AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit**, the repository's only published template.
+3. Enter the four values printed by the finalizer:
 
-> To refresh later with new data, replace the CSV files in the folder and click **Refresh** in Power BI Desktop.
+   | Parameter | Pilot value |
+   | --- | --- |
+   | `AI_Data_Folder_Path` | `C:\AI_Usage_Data` |
+   | `AI_Expected_Window_Start_Utc` | Printed UTC start |
+   | `AI_Expected_Window_End_Utc` | Printed UTC end |
+   | `AI_Maximum_Manifest_Age_Hours` | `36` |
+
+4. Click **Load**. Power BI verifies the manifest and all 13 CSVs before it
+   builds the report. 🎉
+
+> To refresh later, recollect the data and regenerate
+> `validation-manifest.json` before clicking **Refresh**. Never reuse a manifest
+> after replacing or editing a CSV.
 
 ---
 
 ## Option 2 — Automated (step by step)
 
-Follow these steps in order. This path runs scripts that produce the 13-file contract and conservatively partition Advanced Hunting requests. Current service quotas include result-count and result-size limits, so review any saturation warning before treating an export as complete. Full detail is in [PAX_Exporter/README.md](PAX_Exporter/README.md).
+Follow these steps in order. This path produces and seals the validated
+13-CSV package and conservatively partitions Advanced Hunting requests.
+Current service quotas include result-count and result-size limits, so review
+any saturation warning before treating an export as complete. Full detail is in
+[PAX_Exporter/README.md](PAX_Exporter/README.md).
 
 ### Step 1 — Install PowerShell 7
 
@@ -181,7 +253,8 @@ winget install --id Microsoft.PowerShell --source winget
 
 ### Step 2 — Make one folder for your data
 
-Create a single, empty folder to hold all 13 CSV files. For example:
+Create a single, empty folder to hold all 13 CSV files and the generated
+manifest. For example:
 ```
 C:\AI_Usage_Data\
 ```
@@ -204,10 +277,12 @@ Manager**; eDiscovery roles alone are not sufficient.
 ### Step 4 — Sign in and get an access token
 The most reliable option for repeat runs is an **app registration** (your admin creates one and gives you a Tenant ID, Client ID, and Client Secret). See [PAX_Exporter/docs/authentication.md](PAX_Exporter/docs/authentication.md) for both options explained simply.
 
-### Step 5 — Run the exporter scripts (three scripts)
-In your **PowerShell 7** window, change into the exporter folder, then run the three collector commands (replace the `<PLACEHOLDERS>`; your data folder is the one from Step 2):
+### Step 5 — Run the complete exporter
+In your **PowerShell 7** window, change into the exporter folder, connect to
+Exchange Online, then run the full orchestrator (replace the
+`<PLACEHOLDERS>`; your data folder is the one from Step 2):
 
-<small style='color:#666'>Tip: copy each single-line command below, paste it into PowerShell, then press Enter. For the Copilot usage collect, run `Connect-ExchangeOnline` interactively before the Purview command.</small>
+<small style='color:#666'>Tip: copy each command below, paste it into PowerShell, then press Enter.</small>
 
 Open **PowerShell 7** and navigate to the `PAX_Exporter` folder using the **full path** to wherever you downloaded or cloned the repository:
 
@@ -219,7 +294,9 @@ cd "C:\Users\YourName\Downloads\AI-Solutions-Intelligence-Dashboard\PAX_Exporter
 > When the command works, your prompt will end with `...\PAX_Exporter>`. If you see a *"Cannot find path"* error, the path doesn't match — check the folder name and location and try again.
 
 ```powershell
-.\Invoke-AISolutionsExport.ps1 -TenantId <TENANT_ID> -ClientId <CLIENT_ID> -ClientSecret (Read-Host -AsSecureString 'Client secret') -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory 'C:\AI_Usage_Data'
+Connect-ExchangeOnline
+$secret = Read-Host -AsSecureString 'Client secret'
+.\Invoke-AISolutionsExport.ps1 -TenantId <TENANT_ID> -ClientId <CLIENT_ID> -ClientSecret $secret -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory 'C:\AI_Usage_Data' -IncludeSectionA
 ```
 
 If Defender for Cloud Apps or `CloudAppEvents` is unavailable, add
@@ -227,34 +304,33 @@ If Defender for Cloud Apps or `CloudAppEvents` is unavailable, add
 header-only `ai_activity_sessions.csv` and continues with the other three
 Advanced Hunting exports.
 
-```powershell
-.\Collect-AISolutionsGraph.ps1 -TenantId <TENANT_ID> -ClientId <CLIENT_ID> -ClientSecret (Read-Host -AsSecureString 'Client secret') -OutputDirectory 'C:\AI_Usage_Data'
-```
-
-```powershell
-Connect-ExchangeOnline; .\Collect-AICopilotUsage.ps1 -OutputDirectory 'C:\AI_Usage_Data'
-```
-
-The first script writes four Defender-based files and three MDA placeholders.
-With `-SkipActivitySessions`, one of those four is an exact header-only file and
-the other three are queried normally. It fails loudly if any non-skipped
-Advanced Hunting table is unavailable. The second and third scripts write the
-Microsoft Graph and Purview files. Use the exact header-only stubs in
-[INSTRUCTIONS_v26.md](INSTRUCTIONS_v26.md) for other unavailable sources.
+The orchestrator writes the four Defender-based files, three MDA placeholders,
+four Graph/catalog files, and two Purview files. It also writes current Purview
+completeness evidence, verifies the exact 13-file contract, and creates
+`validation-manifest.json`. It fails loudly if a non-skipped source or any
+validation check fails. The final output prints the four values required by the
+PBIT.
 
 > **Never type your secret or token directly into a file.** The `Read-Host -AsSecureString` prompt above keeps it out of scripts and logs.
 
 ### Step 6 — Open the dashboard
 
 1. Make sure Power BI Desktop is installed (get it free from the Microsoft Store).
-2. Double-click **AI-Solutions-Intelligence-Dashboard V27 In Testing.pbit**, the repository's only published template.
-3. When it asks for **AI_Data_Folder_Path**, type the folder from Step 2, for example:
-   ```
-   C:\AI_Usage_Data
-   ```
-4. Click **Load**. Power BI reads your 13 CSV files and builds the report. 🎉
+2. Double-click **AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit**, the repository's only published template.
+3. Enter the four values printed by the exporter:
 
-> To refresh later with new data, replace the CSV files in the folder and click **Refresh** in Power BI Desktop.
+   | Parameter | Pilot value |
+   | --- | --- |
+   | `AI_Data_Folder_Path` | `C:\AI_Usage_Data` |
+   | `AI_Expected_Window_Start_Utc` | Printed UTC start |
+   | `AI_Expected_Window_End_Utc` | Printed UTC end |
+   | `AI_Maximum_Manifest_Age_Hours` | `36` |
+
+4. Click **Load**. Power BI validates the manifest and all 13 CSVs before it
+   builds the report. 🎉
+
+> To refresh later, rerun the complete export so the CSVs, Purview evidence,
+> and manifest are current, then click **Refresh** in Power BI Desktop.
 
 ---
 
@@ -267,6 +343,7 @@ Microsoft Graph and Purview files. Use the exact header-only stubs in
 | "No results found in the specified time frame" | Query ran fine, no matching activity | Save the exact header-only file |
 | **HTTP 403** when running a script | Missing admin-consented permissions | Send the Option 2 → Step 3 permission list to your admin |
 | Report can't find files | Wrong folder path or missing CSV | Confirm the folder and CSV filename shown in the error |
+| Package validation failed | Manifest missing/stale, window mismatch, or a CSV changed after finalization | Correct the reported issue and regenerate the manifest; do not bypass the gate |
 
 ---
 
@@ -278,6 +355,10 @@ Microsoft Graph and Purview files. Use the exact header-only stubs in
   activities connector; MDE Plan 2 alone does not provide it.
 - Copilot values derived from Purview audit logs are directional and can differ
   from the official Microsoft 365 Copilot usage report.
+- `Copilot Adoption %` uses observed active Copilot users divided by eligible
+  `EntraUsers.csv` rows; subset-only telemetry can understate it.
+- `Copilot License Utilization` is the licensed-cohort measure. The exporter does
+  not automatically filter all report data to E5/E7 users.
 - Risk scores, geo anomalies, file proximity, and estimated prompts are triage
   signals, not proof of misuse, disclosure, or data leakage.
 - Exported CSVs and derived reports are not automatically labeled or encrypted.
@@ -286,7 +367,7 @@ Microsoft Graph and Purview files. Use the exact header-only stubs in
   gateway. Publishing does not convert `C:\AI_Usage_Data` into a
   SharePoint/OneDrive connector.
 
-Read the complete [V27 interpretation and compliance guide](INTERPRETATION_GUIDE.md)
+Read the complete [V27.1 interpretation and compliance guide](INTERPRETATION_GUIDE.md)
 before operational use.
 
 ---

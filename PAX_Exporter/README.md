@@ -1,10 +1,21 @@
-# PAX Exporter — get all 13 AI Solutions dashboard files
+# PAX Exporter — build a validated AI Solutions data package
 
-This tool produces the **thirteen CSV files** the AI Solutions Intelligence Dashboard (`.pbit`) needs from configured Microsoft 365 data sources. It is the automated path for repeat or high-volume collection and conservatively partitions Advanced Hunting queries into smaller time windows.
+This tool produces the **thirteen CSV files** and
+**`validation-manifest.json`** required by the AI Solutions Intelligence
+Dashboard (`.pbit`). It is the automated path for repeat or high-volume
+collection and conservatively partitions Advanced Hunting queries into smaller
+time windows.
 
-> **TL;DR:** run three short PowerShell commands, point the dashboard at the output folder, done. No coding required.
+> **TL;DR:** connect to Exchange Online, run
+> `Invoke-AISolutionsExport.ps1` with `-IncludeSectionA`, and enter the four
+> printed values when the PBIT opens. No coding required.
 
 > **Just exploring?** You don't need this tool to try the dashboard — the repo ships sample data. See the top-level [DATA_SETUP_START_HERE.md](../DATA_SETUP_START_HERE.md).
+
+> **Controlled-pilot template:** use
+> [AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](../AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit)
+> and review the [customer testing conditions](../CUSTOMER_TESTING.md). It is
+> approved for bounded, supervised customer testing, not production.
 
 ---
 
@@ -32,6 +43,18 @@ The dashboard imports thirteen CSVs. Here is exactly where each one comes from:
 
 **File 9** (`ai_solutions_catalog.csv`) is your list of known AI tools. The tool writes a ready-to-use starter version for you — you can edit it. See [The AI solutions catalog](#the-ai-solutions-catalog).
 
+A successful full `-IncludeSectionA` run also writes:
+
+- `.aisid-purview-collection.json` — collector completeness evidence used by
+  the finalizer
+- `validation-manifest.json` — the PBIT's required package seal containing the
+  source window, row counts, byte lengths, and SHA-256 hash for every CSV
+
+The manifest requires exactly the approved 13 CSV filenames. Missing files,
+additional CSVs, invalid headers or typed values, incomplete/stale Purview
+evidence, and any post-manifest CSV modification fail closed. Do not edit or
+replace a CSV after finalization without regenerating the manifest.
+
 ### Exact CSV contracts
 
 The first row of every file must match exactly. The collectors enforce these headers and also write them when a query returns zero rows.
@@ -56,6 +79,38 @@ For populated `ai_mda_sessions.csv` rows, `PolicyHit` must be `TRUE` or `FALSE`,
 
 ---
 
+## Mixed-license and partial-coverage tenants
+
+The exporter does not require every observed user to have E5/E7, and it does not
+filter output to an E5/E7 cohort. One authorized collector identity or app calls
+Microsoft Graph, Defender, and Purview; the people represented in exported rows
+do not supply collector credentials.
+
+Source licensing and onboarding can still limit coverage by user, device, event,
+or retention window. A full `EntraUsers.csv` can therefore be combined with
+Defender or Purview telemetry that covers only part of the directory. Before a
+pilot, record the intended cohort and verify coverage source by source:
+
+| Source | Coverage check |
+| --- | --- |
+| Entra users and licenses | Does `EntraUsers.csv` contain the same population intended for the pilot? |
+| Purview Copilot activity | Are the intended Copilot users licensed, audited, and retained for the full window? |
+| MDE hunting tables | Are intended devices/users onboarded and entitled to the queried tables? |
+| `EntraIdSignInEvents` | Is Entra ID P2 coverage present for the intended cohort? |
+| `CloudAppEvents` and MDA exports | Are Defender for Cloud Apps and required connectors enabled for the intended scope? |
+
+Use an exact header-only stub when an entire source is unavailable. For partial
+coverage, retain the available rows, document the gap, and avoid presenting the
+result as workforce-complete.
+
+The model's `Copilot Adoption %` is `[Active Copilot Users] / [Total Entra Users]`;
+partial Purview coverage with a full-directory denominator can understate it.
+`Copilot License Utilization` is
+`[Active Licensed Copilot Users] / [Licensed Copilot Users]` and is the preferred
+licensed-cohort view when license inventory and activity coverage are aligned.
+
+---
+
 ## Before you start (prerequisites)
 
 Work through this list once. It takes a few minutes.
@@ -72,7 +127,8 @@ $PSVersionTable.PSVersion
 
 ### 2. One module (only for the Copilot usage file)
 
-Two of the three scripts use built-in commands and need **no** modules. The Copilot usage script (file #2) reads Microsoft Purview audit data and needs one module:
+Only the Purview collection step adds a module dependency. The other collection
+and validation scripts use built-in commands. Install:
 
 ```powershell
 Install-Module ExchangeOnlineManagement -Scope CurrentUser
@@ -83,11 +139,14 @@ If asked to trust the PSGallery repository, answer **Y**. You only do this once.
 ### 3. Permissions
 The identity you sign in with must have these Microsoft Graph permissions, all admin-consented:
 
-ThreatHunting.Read.All — files 3, 6, 7, 9 (Defender Advanced Hunting)
-User.Read.All — file 1 (users and managers)
-LicenseAssignment.Read.All — file 1 (resolves license GUIDs to `skuPartNumber`; broader Directory.Read.All also works)
-AuditLog.Read.All — files 4 and 5 (consents and sign-ins)
-For file #2 (Copilot usage) you also need an account that can run Exchange Online audit search
+- `ThreatHunting.Read.All` — `ai_activity_sessions.csv`,
+  `ai_file_proximity.csv`, `ai_offhours_geo.csv`, and `ai_client_channel.csv`
+- `User.Read.All` — users and managers in `EntraUsers.csv`
+- `LicenseAssignment.Read.All` — resolves license GUIDs to `skuPartNumber`;
+  broader `Directory.Read.All` also works
+- `AuditLog.Read.All` — OAuth consents and sign-ins
+- For the two Copilot usage files, an account that can run Exchange Online audit
+  search
 
 - Add the four Graph permissions as **Application permissions** for the documented
   app-only path. A Privileged Role Administrator or Global Administrator must
@@ -114,7 +173,9 @@ Full walk-throughs for both are in [docs/authentication.md](docs/authentication.
 
 ## Run it — step by step
 
-You'll run three scripts into the **same output folder**. Together they produce all thirteen files.
+The recommended path runs the complete export and finalizer from one
+orchestrator command. It produces all thirteen CSVs, Purview completeness
+evidence, and the required validation manifest in the **same output folder**.
 
 ### Step 1 — Open PowerShell 7 in this folder
 
@@ -145,60 +206,90 @@ Decide the start and end of the period you want to report on. Dates are written 
 
 Follow [docs/authentication.md](docs/authentication.md) to either grab an **access token** or set up an **app registration**. Keep the values handy for the commands below. The examples use `<PLACEHOLDERS>` — replace them with your real values.
 
-### Step 4 — Files 4, 7, 8, 10 (+ the 3 placeholders): Defender Advanced Hunting
+### Step 4 — Run the complete export and finalizer
 
-Using an access token:
-
-```powershell
-.\Invoke-AISolutionsExport.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -AccessToken '<YOUR_ACCESS_TOKEN>'
-```
-
-Or using an app registration:
-
-```powershell
-$secret = Read-Host -AsSecureString 'Client secret'
-.\Invoke-AISolutionsExport.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -TenantId '<TENANT_ID>' -ClientId '<CLIENT_ID>' -ClientSecret $secret
-```
-
-This writes the four Defender files plus the three MDA placeholder files into
-`.\dashboard_data`. With `-SkipActivitySessions`, the activity file is a
-header-only stub and the other three Defender presets still run. You'll see
-progress as each time window is queried.
-
-### Step 5 — Files 1, 5, 6, 9: Microsoft Graph
-
-Same folder, same credentials:
-
-```powershell
-.\Collect-AISolutionsGraph.ps1 -OutputDirectory '.\dashboard_data' -AccessToken '<YOUR_ACCESS_TOKEN>'
-```
-
-(Swap in `-TenantId / -ClientId / -ClientSecret` if you're using an app registration, exactly like Step 4.)
-
-This writes `EntraUsers.csv`, `ai_oauth_consents.csv`, `ai_sso_signins.csv`, and — if one isn't already there — a starter `ai_solutions_catalog.csv`.
-
-### Step 6 — Files 2 and 3: Copilot usage (Microsoft Purview)
-
-This one signs in to Exchange Online interactively:
+Sign in to Exchange Online first:
 
 ```powershell
 Connect-ExchangeOnline
-.\Collect-AICopilotUsage.ps1 -OutputDirectory '.\dashboard_data'
 ```
 
-A sign-in window appears; complete it. The script then writes `ai_copilot_usage_graph.csv` and `ai_copilot_surface_usage.csv`. The legacy file keeps the original fixed columns for compatibility, while the normalized file retains every surface reported through `AppHost` or `Workload`, including new workloads not known when the template was built.
+Then run the full package with an access token:
 
-Purview audit search sessions return at most 50,000 records per date window. The collector can exceed 50,000 records overall by discarding saturated results and recursively splitting the window into non-overlapping halves. If a one-minute window still reaches the ceiling, it throws instead of silently truncating data.
+```powershell
+.\Invoke-AISolutionsExport.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -AccessToken '<YOUR_ACCESS_TOKEN>' -IncludeSectionA
+```
 
-### Step 7 — Review the AI solutions catalog
+Or with an app registration:
 
-Open `.\dashboard_data\ai_solutions_catalog.csv` and adjust it to your organization (see the next section). If you edit it in Excel, use **File → Save As → CSV UTF-8** to keep it a plain CSV.
+```powershell
+$secret = Read-Host -AsSecureString 'Client secret'
+.\Invoke-AISolutionsExport.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -TenantId '<TENANT_ID>' -ClientId '<CLIENT_ID>' -ClientSecret $secret -IncludeSectionA
+```
 
-### Step 8 — Open the dashboard
+This one run produces all thirteen CSVs, writes
+`.aisid-purview-collection.json`, validates the package, and atomically writes
+`validation-manifest.json`. With `-SkipActivitySessions`,
+`ai_activity_sessions.csv` is a header-only stub and the other three Defender
+presets still run.
 
-Open the dashboard `.pbit` in Power BI Desktop and point it at your `dashboard_data` folder. All thirteen files are there.
+Purview audit search sessions return at most 50,000 records per date window.
+The collector can exceed 50,000 records overall by discarding saturated results
+and recursively splitting the window into non-overlapping halves. If a
+one-minute window still reaches the ceiling, it throws instead of silently
+truncating data.
 
-> **Tip:** if a file comes back empty because there was no matching activity in your window, that's expected — the dashboard still loads. Choose a window you know has AI activity for the richest results.
+### Step 5 — Review the AI solutions catalog
+
+Open `.\dashboard_data\ai_solutions_catalog.csv` and adjust it to your
+organization (see the next section). If you edit it in Excel, use **File → Save
+As → CSV UTF-8** to keep it a plain CSV.
+
+Because the manifest seals every CSV, rerun the finalizer after editing:
+
+```powershell
+.\New-AISolutionsValidationManifest.ps1 -OutputDirectory '.\dashboard_data' -StartDate '<START_DATE>' -EndDate '<END_DATE>'
+```
+
+The Purview evidence must still be within the configured maximum age. If it is
+not, rerun the full Step 4 export instead.
+
+### Step 6 — Open the dashboard with all four parameter values
+
+The finalizer prints the exact values to enter. Open
+[AI-Solutions-Intelligence-Dashboard V27.1 Controlled Pilot.pbit](../AI-Solutions-Intelligence-Dashboard%20V27.1%20Controlled%20Pilot.pbit)
+in Power BI Desktop and enter:
+
+| Power BI parameter | Value |
+| --- | --- |
+| `AI_Data_Folder_Path` | Full path to `dashboard_data` |
+| `AI_Expected_Window_Start_Utc` | Printed start UTC value |
+| `AI_Expected_Window_End_Utc` | Printed end UTC value |
+| `AI_Maximum_Manifest_Age_Hours` | `36` for the controlled pilot |
+
+Click **Load**. The report verifies the manifest and each CSV before importing
+data.
+
+> **Tip:** if a file comes back empty because there was no matching activity in
+> your window, that's expected when its exact header-only stub is present. If
+> validation fails, do not bypass the gate; correct the package and regenerate
+> the manifest.
+
+### Staged collection and manual finalization
+
+If you intentionally run the collectors separately, use the same start and end
+dates for every source and finalize only after all 13 CSVs are ready:
+
+```powershell
+.\Invoke-AISolutionsExport.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -AccessToken '<YOUR_ACCESS_TOKEN>'
+.\Collect-AISolutionsGraph.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data' -AccessToken '<YOUR_ACCESS_TOKEN>'
+Connect-ExchangeOnline
+.\Collect-AICopilotUsage.ps1 -StartDate '<START_DATE>' -EndDate '<END_DATE>' -OutputDirectory '.\dashboard_data'
+.\New-AISolutionsValidationManifest.ps1 -OutputDirectory '.\dashboard_data' -StartDate '<START_DATE>' -EndDate '<END_DATE>'
+```
+
+Substitute the app-registration parameters for the token where needed. The last
+command must succeed before the PBIT can refresh.
 
 ---
 
@@ -286,9 +377,10 @@ More detail:
 ```
 PAX_Exporter/
 ├── README.md                          ← you are here
-├── Invoke-AISolutionsExport.ps1       ← Defender files 4,7,8,10 + MDA placeholders 11–13
+├── Invoke-AISolutionsExport.ps1       ← full export orchestrator and package finalizer
 ├── Collect-AISolutionsGraph.ps1       ← Graph files 1,5,6 + catalog seed 9
 ├── Collect-AICopilotUsage.ps1         ← Purview files 2–3 (wide + normalized Copilot usage)
+├── New-AISolutionsValidationManifest.ps1 ← validates and seals the complete package
 ├── Export-DefenderAdvancedHunting.ps1 ← low-level single-query exporter (called by the orchestrator)
 ├── Invoke-SmokeTest.ps1               ← validation harness (Defender path)
 ├── Invoke-FullExportSmokeTest.ps1     ← validation harness (all 13 files)
