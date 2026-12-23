@@ -247,9 +247,9 @@ Observed third-party AI indicators showing catalog-classified tools, estimated n
 
 ---
 
-### 5. Dept Intensity by Solution
+### 5. AI Solutions Intensity by Department
 
-Bubble chart plotting weekly days used vs. weekly actions per user (capped at 7), with tool and department slicers for drill-down. Visualizes adoption intensity across organizational units.
+Two selectable bubble views compare departments. **Dept Intensity** plots weekly days used per user (capped at 7) against weekly actions per user, sized by AI users. **Adoption vs Governance** plots weekly actions per user against the share of activity classified as sanctioned or conditional, sized by sensitive proximity events. The latter is a triage view, not an incident-severity assessment.
 
 [![Department Intensity page](images/v27-report-pages/05-dept-intensity.png)](images/v27-report-pages/05-dept-intensity.png)
 

@@ -43,12 +43,13 @@ for review with security, privacy, legal, procurement, and business owners.
 
 ## 5. AI Solutions Intensity by Department
 
-The department intensity view compares breadth and depth of adoption. Weekly
-active days are on the horizontal axis and are capped at seven. Weekly actions are
-on the vertical axis, and bubble size represents user count. A small,
-high-intensity bubble can be a specialist group, while a larger moderate bubble
-can indicate broad adoption. Select a department, then continue to Department
-Breakdown for context.
+This page has two selectable views. Dept Intensity compares weekly active days
+per user, capped at seven, with weekly actions per user; bubble size represents
+AI users. Adoption vs Governance compares weekly actions per user with the share
+of activity classified as sanctioned or conditional; bubble size represents
+sensitive proximity events. Treat governance classification and event size as
+triage context, not proof of policy compliance, severity, upload, or disclosure.
+Select a department, then continue to Department Breakdown for context.
 
 ## 6. Department Breakdown
 

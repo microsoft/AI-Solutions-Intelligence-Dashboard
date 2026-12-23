@@ -162,16 +162,24 @@ review policy options.
 
 [![AI Solutions Intensity by Department](images/v27-report-pages/05-dept-intensity.png)](images/v27-report-pages/05-dept-intensity.png)
 
-**Purpose:** Compares breadth and intensity of observed AI activity across
-departments.
+**Purpose:** Provides two department-level views: breadth and intensity of
+observed AI activity, and adoption intensity compared with governance coverage.
 
 **How to read it:**
 
-- The horizontal axis is weekly active days and is capped at seven.
-- The vertical axis is weekly actions.
-- Bubble size represents user count.
-- A high-intensity, small bubble can reflect a concentrated specialist group;
-  a larger, moderate-intensity bubble can reflect broad adoption.
+- In **Dept Intensity**, the horizontal axis is weekly active days per user
+  (capped at seven), the vertical axis is weekly actions per user, and bubble
+  size represents AI users.
+- In **Adoption vs Governance**, the horizontal axis is activity volume divided
+  by active users and source-window weeks. The vertical axis is the share of AI
+  activity classified as `Sanctioned` or `Conditional`, and bubble size
+  represents sensitive proximity events.
+- A high-intensity, small-user bubble can reflect a concentrated specialist
+  group; a larger, moderate-intensity bubble can reflect broad adoption.
+- Governance coverage reflects the local solutions catalog classification. It
+  is not proof that individual sessions complied with policy.
+- Sensitive proximity bubble size is a triage signal, not incident severity or
+  proof of upload or disclosure.
 
 **What this may indicate:** Departments suited for enablement, champion programs,
 deeper qualitative research, or governance review.
